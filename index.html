@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>单词词频表</title>
+<meta name="description" content="按例句出现次数统计的英语单词词频表，可搜索单词或中文释义，查看音标、释义与例句。">
+<style>
+:root{
+  --site-bg:#f6f7f9; --site-surface:#ffffff; --site-fg:#1c1e21; --site-muted:#6b7280; --site-border:#e5e7eb;
+  --site-accent:#2563eb; --site-on-accent:#ffffff;
+  --site-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --site-radius:14px; --site-space:1; --site-type:1;
+  --bg:var(--site-bg); --panel:var(--site-surface); --text:var(--site-fg);
+  --muted:var(--site-muted); --line:var(--site-border); --accent:var(--site-accent);
+  --accent-soft:#e8f0fe; --accent-soft:color-mix(in srgb, var(--site-accent) 12%, var(--site-surface));
+  --mark:#ffe27a; --chip:#f1f3f5;
+  --radius:var(--site-radius);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --site-bg:#111317; --site-surface:#1a1d23; --site-fg:#e8eaed; --site-muted:#9aa3af; --site-border:#2a2f37;
+    --site-accent:#7aa7ff; --site-on-accent:#ffffff;
+    --accent-soft:#1f2a3d; --accent-soft:color-mix(in srgb, var(--site-accent) 12%, var(--site-surface));
+    --mark:#6b5600; --chip:#242932;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font:calc(16px * var(--site-type,1))/1.5 var(--site-font);
+  -webkit-text-size-adjust:100%;
+  display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.topbar{
+  position:sticky; top:0; z-index:20; background:var(--panel);
+  border-bottom:1px solid var(--line);
+  padding:calc(10px + env(safe-area-inset-top)) calc(16px * var(--site-space,1) + env(safe-area-inset-right)) 10px calc(16px * var(--site-space,1) + env(safe-area-inset-left));
+  display:flex; gap:calc(12px * var(--site-space,1)); align-items:center; flex-wrap:wrap;
+}
+.topbar h1{font-size:calc(17px * var(--site-type,1)); margin:0; font-weight:650; white-space:nowrap}
+.stats{color:var(--muted); font-size:calc(13px * var(--site-type,1)); white-space:nowrap}
+.hint{color:var(--muted); font-size:calc(12px * var(--site-type,1)); flex-basis:100%; margin-top:-4px}
+.search{
+  flex:1 1 220px; min-width:160px; max-width:420px; margin-left:auto;
+  padding:calc(9px * var(--site-space,1)) calc(12px * var(--site-space,1)); border-radius:999px; border:1px solid var(--line);
+  background:var(--bg); color:var(--text); font-size:calc(16px * var(--site-type,1));
+}
+.search:focus{outline:2px solid var(--accent); outline-offset:-1px}
+.layout{display:grid; grid-template-columns:minmax(300px,400px) 1fr; flex:1; min-height:0}
+.list{overflow-y:auto; border-right:1px solid var(--line); padding:calc(8px * var(--site-space,1)) calc(8px * var(--site-space,1)) calc(24px * var(--site-space,1) + env(safe-area-inset-bottom))}
+.card{
+  display:grid; grid-template-columns:auto 1fr auto; gap:calc(4px * var(--site-space,1)) calc(10px * var(--site-space,1)); align-items:center;
+  width:100%; text-align:left; padding:calc(10px * var(--site-space,1)) calc(12px * var(--site-space,1)); border-radius:var(--radius);
+  background:var(--panel); border:1px solid var(--line); margin-bottom:calc(8px * var(--site-space,1)); cursor:pointer;
+}
+.card:hover{border-color:var(--accent)}
+.card.active{border-color:var(--accent); background:var(--accent-soft)}
+.card:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+.tools{display:flex; align-items:center; gap:8px; justify-self:end}
+.rank{color:var(--muted); font-size:calc(12px * var(--site-type,1)); min-width:34px; font-variant-numeric:tabular-nums}
+.word{font-size:calc(19px * var(--site-type,1)); font-weight:650; letter-spacing:.2px}
+.ipa{color:var(--muted); font-size:calc(14px * var(--site-type,1)); margin-left:8px; font-weight:400}
+.freq{
+  justify-self:end; color:var(--muted); font-size:calc(12px * var(--site-type,1)); background:var(--chip);
+  padding:3px 8px; border-radius:999px; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.meta{grid-column:2 / -1; display:flex; gap:calc(8px * var(--site-space,1)); align-items:baseline; flex-wrap:wrap}
+.homo{font-size:calc(13px * var(--site-type,1)); color:var(--accent); background:var(--accent-soft); padding:2px 8px; border-radius:999px}
+.mean{grid-column:2 / -1; color:var(--muted); font-size:calc(14px * var(--site-type,1));
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.play{
+  width:34px; height:34px; border-radius:50%; background:var(--accent-soft); color:var(--accent);
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+}
+.play svg{width:16px; height:16px; fill:currentColor}
+.detail{overflow-y:auto; padding:calc(20px * var(--site-space,1)) calc(24px * var(--site-space,1) + env(safe-area-inset-right)) calc(32px * var(--site-space,1) + env(safe-area-inset-bottom)) calc(24px * var(--site-space,1))}
+.detail-head{display:flex; align-items:center; gap:calc(12px * var(--site-space,1)); flex-wrap:wrap}
+.detail-head h2{font-size:calc(30px * var(--site-type,1)); margin:0; font-weight:700}
+.detail .ipa{font-size:calc(18px * var(--site-type,1)); margin-left:0}
+.meanings{margin:14px 0 6px; padding:0; list-style:none}
+.meanings li{padding:3px 0; font-size:calc(15px * var(--site-type,1))}
+.meanings .pos{color:var(--muted); margin-right:6px; font-size:calc(13px * var(--site-type,1))}
+.note{color:var(--muted); font-size:calc(13px * var(--site-type,1)); margin:6px 0 0}
+.sub{color:var(--muted); font-size:calc(13px * var(--site-type,1)); margin:18px 0 8px}
+.sent{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  padding:calc(10px * var(--site-space,1)) calc(12px * var(--site-space,1)); margin-bottom:calc(8px * var(--site-space,1));
+}
+.sent-head{display:flex; align-items:center; justify-content:space-between; gap:calc(8px * var(--site-space,1)); margin-bottom:calc(6px * var(--site-space,1))}
+.sent .unit{
+  display:inline-block; font-size:calc(12px * var(--site-type,1)); color:var(--muted); background:var(--chip);
+  padding:2px 8px; border-radius:999px;
+}
+.sent .en{font-size:calc(16px * var(--site-type,1))}
+.sent .zh{color:var(--muted); font-size:calc(14px * var(--site-type,1)); margin-top:3px}
+.sent-tools{display:flex; align-items:center; gap:6px}
+.sent-play{
+  width:auto; height:28px; padding:0 10px 0 8px; border-radius:999px; font-size:calc(12px * var(--site-type,1));
+  display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
+}
+.sent-play svg{width:13px; height:13px}
+.play.on{background:var(--accent); color:var(--site-on-accent)}
+mark{background:var(--mark); color:inherit; padding:0 2px; border-radius:3px; font-weight:600}
+mark.z{background:var(--accent-soft); color:var(--accent); font-weight:600}
+.gloss{display:flex; flex-wrap:wrap; gap:6px; margin-top:7px}
+.gl{display:inline-flex; align-items:center; gap:5px; font-size:calc(13px * var(--site-type,1));
+  background:var(--chip); border-radius:999px; padding:2px 9px 2px 2px; color:var(--text)}
+.gl b{font-weight:600; font-size:calc(12px * var(--site-type,1)); color:var(--site-on-accent); background:var(--accent);
+  border-radius:999px; padding:1px 7px}
+.gl b.weak{background:var(--muted)}
+.gl b.ph{background:#b45309}
+.gl b.gr{background:#0f766e}
+.more{
+  display:block; width:100%; padding:calc(12px * var(--site-space,1)); margin-top:calc(8px * var(--site-space,1)); border-radius:var(--radius);
+  background:var(--panel); border:1px solid var(--line); color:var(--accent); font-size:calc(15px * var(--site-type,1));
+}
+.empty{color:var(--muted); padding:40px 12px; text-align:center}
+.back{display:none}
+.sentinel{height:1px}
+@media (max-width:900px){
+  body{display:block; height:auto; overflow:visible}
+  .layout{display:block}
+  .list{border-right:0; height:auto; overflow:visible}
+  body.lock{overflow:hidden}
+  .detail{
+    position:fixed; inset:0; z-index:30; background:var(--bg); display:none;
+    padding:calc(14px + env(safe-area-inset-top)) calc(16px * var(--site-space,1) + env(safe-area-inset-right)) calc(24px * var(--site-space,1) + env(safe-area-inset-bottom)) calc(16px * var(--site-space,1) + env(safe-area-inset-left));
+  }
+  .detail.open{display:block}
+  .back{
+    display:inline-flex; align-items:center; gap:6px; color:var(--accent);
+    font-size:calc(15px * var(--site-type,1)); margin-bottom:10px; padding:6px 4px;
+  }
+  .detail-head h2{font-size:calc(26px * var(--site-type,1))}
+}
+@media (max-width:420px){
+  .word{font-size:calc(18px * var(--site-type,1))}
+  .card{padding:calc(9px * var(--site-space,1)) calc(10px * var(--site-space,1))}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1>单词词频表</h1>
+  <span class="stats" id="stats"></span>
+  <input class="search" id="q" type="search" placeholder="搜索单词或中文释义" autocomplete="off" autocapitalize="none" spellcheck="false">
+  <span class="hint">词频：例句中每出现一次计 1 次（同一句内重复出现也累计）</span>
+</header>
+<main class="layout">
+  <section class="list" id="list"></section>
+  <section class="detail" id="detail"></section>
+</main>
+<script src="data.js"></script>
+<script>
+(function(){
+  "use strict";
+  var DATA = window.__WORD_FREQ_DATA__;
+  var S = DATA.s, W = DATA.w;
+  var listEl = document.getElementById('list');
+  var detailEl = document.getElementById('detail');
+  var qEl = document.getElementById('q');
+  var PAGE = 60, SENT_PAGE = 60;
+  var view = [], shown = 0, current = -1, sentShown = 0;
+
+  document.getElementById('stats').textContent =
+    W.length + ' 个单词 · ' + S.length + ' 条例句 · ' + DATA.units + ' 个单元';
+
+  function esc(s){
+    return String(s).replace(/[&<>"]/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
+    });
+  }
+  function reWord(w){
+    return new RegExp('(^|[^A-Za-z])(' + w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + ')(?![A-Za-z])','gi');
+  }
+  function rePhrase(head, tail){
+    var esc = function(x){ return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + "[a-z']*"; };
+    return new RegExp('(^|[^A-Za-z])(' + esc(head) + '\\s+' + tail.split(' ').map(esc).join('\\s+') + ')(?![A-Za-z])','gi');
+  }
+  function highlight(text, rx){
+    var out = '', last = 0, m;
+    rx.lastIndex = 0;
+    while((m = rx.exec(text))){
+      out += esc(text.slice(last, m.index + m[1].length));
+      out += '<mark>' + esc(m[2]) + '</mark>';
+      last = m.index + m[0].length;
+      if(m[0].length === 0) rx.lastIndex++;
+    }
+    return out + esc(text.slice(last));
+  }
+  function markZh(text, term){
+    if(!term) return esc(text);
+    var parts = text.split(term);
+    if(parts.length < 2) return esc(text);
+    return parts.map(esc).join('<mark class="z">' + esc(term) + '</mark>');
+  }
+  var ICON = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM16 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+
+  function speaker(word){
+    var b = document.createElement('button');
+    b.className = 'play';
+    b.type = 'button';
+    b.setAttribute('aria-label', '播放 ' + word + ' 的读音');
+    b.innerHTML = ICON;
+    b.addEventListener('click', function(e){ e.stopPropagation(); speak(word); });
+    return b;
+  }
+
+  var voices = [];
+  function loadVoices(){
+    if(!window.speechSynthesis) return;
+    voices = window.speechSynthesis.getVoices() || [];
+  }
+  if(window.speechSynthesis){
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }
+  var GOOD_VOICE = /Samantha|Ava|Allison|Alex|Nicky|Aaron|Google US English|Google UK English|Aria|Jenny|Guy|Sonia|Daniel|Karen|Moira/i;
+  var BAD_VOICE = /Compact|Whisper|Bells|Boing|Bahh|Cellos|Zarvox|Trinoids|Albert|Bad News|Bubbles|Deranged|Hysterical|Junior|Ralph|Wobble/i;
+  function voiceScore(v){
+    var s = 0;
+    if(GOOD_VOICE.test(v.name)) s += 3;
+    if(/Enhanced|Premium|Natural|Neural|Online/i.test(v.name)) s += 2;
+    if(BAD_VOICE.test(v.name)) s -= 5;
+    if(v.localService) s += 1;
+    return s;
+  }
+  function pickVoice(){
+    if(!voices.length) loadVoices();
+    var en = voices.filter(function(v){ return /^en/i.test(v.lang); });
+    var us = en.filter(function(v){ return /en[-_]US/i.test(v.lang); });
+    var pool = us.length ? us : en;
+    if(!pool.length) return null;
+    return pool.slice().sort(function(a,b){ return voiceScore(b) - voiceScore(a); })[0];
+  }
+  function speak(word){
+    if(!window.speechSynthesis){ alert('当前浏览器不支持语音播放'); return; }
+    stopSpeech();
+    var u = new SpeechSynthesisUtterance(word);
+    u.lang = 'en-US';
+    u.rate = 0.9;
+    var pick = pickVoice();
+    if(pick) u.voice = pick;
+    window.speechSynthesis.speak(u);
+  }
+
+  var playing = null;
+  function stopSpeech(){
+    if(window.speechSynthesis) window.speechSynthesis.cancel();
+    if(playing){ playing.classList.remove('on'); playing = null; }
+  }
+  // Spoken forms the engine already knows, so weak forms are produced instead of
+  // spelled out letter by letter.
+  var WEAK = [
+    [/\bgoing to\b/g, 'gonna'], [/\bwant to\b/g, 'wanna'], [/\bgot to\b/g, 'gotta'],
+    [/\bhave to\b/g, 'hafta'], [/\blet me\b/g, 'lemme'], [/\bkind of\b/g, 'kinda'],
+    [/\bsort of\b/g, 'sorta'], [/\bdon't know\b/g, 'dunno'], [/\bbecause\b/g, "'cause"],
+    [/\byou\b/g, 'ya'], [/\byour\b/g, 'yer'], [/\bthem\b/g, "'em"]
+  ];
+  function weakText(t){
+    WEAK.forEach(function(p){ t = t.replace(p[0], p[1]); });
+    return t;
+  }
+  // One utterance per chunk keeps the engine's connected-speech reductions (linking,
+  // weak forms); splitting mid-phrase would break them.
+  function ttsText(s){
+    var t = s.replace(/\s+/g, ' ').trim();
+    if(!/[.?!…:;]$/.test(t)) t += '.';
+    return t;
+  }
+  function ttsChunks(t){
+    var parts = t.match(/[^.?!…]+[.?!…]*\s*/g) || [t];
+    var out = [], cur = '';
+    parts.forEach(function(p){
+      if(cur && (cur + p).length > 180){ out.push(cur.trim()); cur = p; }
+      else cur += p;
+    });
+    if(cur.trim()) out.push(cur.trim());
+    var res = [];
+    out.forEach(function(c){
+      while(c.length > 240){
+        // transcripts are run-on, so prefer a clause break before falling back to a space
+        var cut = -1;
+        for(var i = Math.min(200, c.length) - 1; i >= 60; i--){
+          if(/[,;:]/.test(c[i])){ cut = i + 1; break; }
+        }
+        if(cut < 0) cut = c.lastIndexOf(' ', 200);
+        if(cut < 60) cut = 200;
+        res.push(c.slice(0, cut));
+        c = c.slice(cut);
+      }
+      res.push(c);
+    });
+    return res;
+  }
+  function speakSentence(si, btn, mode){
+    if(!window.speechSynthesis){ alert('当前浏览器不支持语音播放'); return; }
+    if(playing === btn){ stopSpeech(); return; }
+    stopSpeech();
+    playing = btn;
+    btn.classList.add('on');
+    var linked = mode === 'linked';
+    var text = ttsText(S[si][1]);
+    if(linked) text = weakText(text);
+    var parts = ttsChunks(text);
+    var voice = pickVoice();
+    var i = 0;
+    function next(){
+      if(playing !== btn) return;
+      if(i >= parts.length){ btn.classList.remove('on'); playing = null; return; }
+      var u = new SpeechSynthesisUtterance(parts[i++]);
+      u.lang = 'en-US';
+      u.rate = linked ? 1.1 : 1;
+      if(voice) u.voice = voice;
+      u.onend = next;
+      u.onerror = function(){ if(playing === btn){ btn.classList.remove('on'); playing = null; } };
+      window.speechSynthesis.speak(u);
+    }
+    next();
+  }
+
+  function cardHTML(i){
+    var r = W[i];
+    var mean = r.m.slice(0,2).map(function(m){ return (m[0] ? m[0] + ' ' : '') + m[1]; }).join('；');
+    return '<div class="rank">' + (i + 1) + '</div>' +
+      '<div class="word">' + esc(r.w) + (r.p ? '<span class="ipa">/' + esc(r.p) + '/</span>' : '') + '</div>' +
+      '<div class="tools"><span class="freq" title="词频：例句中每出现一次计 1 次">' + r.f + ' 次</span></div>' +
+      '<div class="meta">' + (r.h ? '<span class="homo">谐音 ' + esc(r.h) + '</span>' : '') + '</div>' +
+      '<div class="mean">' + esc(mean) + '</div>';
+  }
+
+  function renderCards(){
+    var frag = document.createDocumentFragment();
+    var end = Math.min(shown + PAGE, view.length);
+    for(var k = shown; k < end; k++){
+      var idx = view[k];
+      var card = document.createElement('div');
+      card.className = 'card' + (idx === current ? ' active' : '');
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      card.dataset.i = idx;
+      card.innerHTML = cardHTML(idx);
+      card.querySelector('.tools').appendChild(speaker(W[idx].w));
+      card.addEventListener('click', function(){ open(this.dataset.i * 1); });
+      card.addEventListener('keydown', function(e){
+        if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(this.dataset.i * 1); }
+      });
+      frag.appendChild(card);
+    }
+    listEl.appendChild(frag);
+    shown = end;
+    var old = listEl.querySelector('.sentinel');
+    if(old) old.remove();
+    if(shown < view.length){
+      var s = document.createElement('div');
+      s.className = 'sentinel';
+      listEl.appendChild(s);
+      io.observe(s);
+    }
+  }
+
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if(e.isIntersecting) renderCards(); });
+  }, {rootMargin: '600px'});
+
+  function applyFilter(){
+    var q = qEl.value.trim().toLowerCase();
+    view = [];
+    for(var i = 0; i < W.length; i++){
+      if(!q || W[i].w.indexOf(q) === 0 ||
+         (q.length > 1 && W[i].w.indexOf(q) > -1) ||
+         W[i].m.some(function(m){ return m[1].indexOf(q) > -1; })){
+        view.push(i);
+      }
+    }
+    shown = 0;
+    listEl.innerHTML = view.length ? '' : '<div class="empty">没有找到匹配的单词</div>';
+    if(view.length) renderCards();
+  }
+
+  function sentHTML(si, rx, gl){
+    var s = S[si];
+    var tags = '';
+    if(gl){
+      if(gl[2]){
+        tags += '<span class="gl"><b class="ph">词组</b>' + esc(gl[2]) +
+                (gl[3] ? '：' + esc(gl[3]) : '') + '</span>';
+      }else if(gl[0]){
+        tags += '<span class="gl"><b' + (gl[1] ? ' class="weak"' : '') + '>' +
+                (gl[1] ? '常用义' : '本句含义') + '</b>' + esc(gl[0]) + '</span>';
+      }
+      if(gl[4]) tags += '<span class="gl"><b class="gr">语法</b>' + esc(gl[4]) + '</span>';
+    }
+    return '<div class="sent">' +
+      '<div class="sent-head"><span class="unit">' + esc(s[0]) + ' 单元</span>' +
+      '<span class="sent-tools">' +
+      '<button class="play sent-play" type="button" data-si="' + si + '" data-mode="plain" ' +
+      'title="正常语速：按原文逐词清晰朗读" aria-label="正常语速朗读例句">' + ICON + '正常语速</button>' +
+      '<button class="play sent-play" type="button" data-si="' + si + '" data-mode="linked" ' +
+      'title="连读弱读：还原口语中的连读与弱读" aria-label="连读弱读朗读例句">' + ICON + '连读弱读</button>' +
+      '</span></div>' +
+      '<div class="en">' + highlight(s[1], rx) + '</div>' +
+      (s[2] ? '<div class="zh">' + markZh(s[2], gl ? (gl[0] || gl[3]) : '') + '</div>' : '') +
+      (tags ? '<div class="gloss">' + tags + '</div>' : '') + '</div>';
+  }
+
+  function open(i){
+    stopSpeech();
+    current = i;
+    var r = W[i];
+    var prev = listEl.querySelector('.card.active');
+    if(prev) prev.classList.remove('active');
+    var card = listEl.querySelector('.card[data-i="' + i + '"]');
+    if(card) card.classList.add('active');
+
+    var html = '<button class="back" id="backBtn" type="button">‹ 返回列表</button>' +
+      '<div class="detail-head"><h2>' + esc(r.w) + '</h2>' +
+      (r.p ? '<span class="ipa">/' + esc(r.p) + '/</span>' : '') +
+      '<span id="playSlot"></span>' +
+      (r.h ? '<span class="homo">谐音 ' + esc(r.h) + '</span>' : '') +
+      '<span class="freq" title="词频：例句中每出现一次计 1 次">' + r.f + ' 次</span></div>';
+    html += '<ul class="meanings">' + r.m.map(function(m){
+      return '<li>' + (m[0] ? '<span class="pos">' + esc(m[0]) + '</span>' : '') + esc(m[1]) + '</li>';
+    }).join('') + '</ul>';
+    if(r.l) html += '<p class="note">原型：' + esc(r.l) + '</p>';
+    html += '<p class="sub">例句 ' + r.s.length + ' 条（按单元顺序）</p>' +
+      '<p class="note">本句含义：出现在本句译文中的义项；常用义：该词最常见的义项；' +
+      '词组、语法：只在该句中成立</p>' +
+      '<p class="note">朗读：<b>正常语速</b>按原文逐词清晰朗读；<b>连读弱读</b>把 going to / ' +
+      'want to / you / them 等改写成 gonna / wanna / ya / \'em 等口语弱读形式并略微提速，' +
+      '让引擎自然产生连读与弱读（效果取决于系统音色）。再点一次按钮可停止。</p>' +
+      '<div id="sents"></div>';
+    detailEl.innerHTML = html;
+    detailEl.querySelector('#playSlot').replaceWith(speaker(r.w));
+    detailEl.querySelector('#backBtn').addEventListener('click', close);
+
+    sentShown = 0;
+    detailEl.querySelector('#sents').innerHTML = '';
+    renderSents();
+    detailEl.scrollTop = 0;
+    detailEl.classList.add('open');
+    document.body.classList.add('lock');
+  }
+
+  function renderSents(){
+    var r = W[current];
+    var box = detailEl.querySelector('#sents');
+    var old = box.querySelector('.more');
+    if(old) old.remove();
+    var rx = reWord(r.w);
+    var end = Math.min(sentShown + SENT_PAGE, r.s.length);
+    var html = '';
+    for(var k = sentShown; k < end; k++){
+      var gl = r.x.length ? r.g[r.x[k]] : null;
+      html += sentHTML(r.s[k], gl && gl[2] ? rePhrase(r.w, gl[5]) : rx, gl);
+    }
+    box.insertAdjacentHTML('beforeend', html);
+    sentShown = end;
+    if(sentShown < r.s.length){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'more';
+      b.textContent = '显示更多（剩余 ' + (r.s.length - sentShown) + ' 条）';
+      b.addEventListener('click', renderSents);
+      box.appendChild(b);
+    }
+  }
+
+  function close(){
+    stopSpeech();
+    detailEl.classList.remove('open');
+    document.body.classList.remove('lock');
+    current = -1;
+    var prev = listEl.querySelector('.card.active');
+    if(prev) prev.classList.remove('active');
+  }
+
+  detailEl.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.sent-play') : null;
+    if(b) speakSentence(b.dataset.si * 1, b, b.dataset.mode);
+  });
+
+  qEl.addEventListener('input', applyFilter);
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape' && detailEl.classList.contains('open')) close();
+  });
+  applyFilter();
+  if (view.length && window.matchMedia('(min-width:901px)').matches) open(view[0]);
+})();
+</script>
+</body>
+</html>
